@@ -1,0 +1,1 @@
+{"name": "Zang · 中医学基地", "short_name": "中医学基地", "lang": "zh-CN", "start_url": "./", "scope": "./", "display": "standalone", "background_color": "#080f16", "theme_color": "#09131c", "icons": [{"src": "assets/app-192.png", "type": "image/png", "sizes": "192x192"}, {"src": "assets/app-512.png", "type": "image/png", "sizes": "512x512"}]}
