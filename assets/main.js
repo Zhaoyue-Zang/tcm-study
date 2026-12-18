@@ -67,7 +67,7 @@ function applyState(data){
   else s.i=Math.min(before,s.ids.length-1)
  }
  n.fav=n.fav.filter(id=>pool.has(id));n.custom=n.custom.map(normalize)
- if(!['core','all','old','added'].includes(n.scope)&&!n.packs.some(p=>p.id===n.scope))n.scope='core'
+ if(!['core','classic','all','old','added'].includes(n.scope)&&!n.packs.some(p=>p.id===n.scope))n.scope='core'
  for(let [k,d] of Object.entries(n.days)){
   if(!/^\d{4}-\d{2}-\d{2}$/.test(k)||!['n','ok','read','sec'].every(field=>Number.isFinite(d?.[field])))throw Error('日期格式错误')
  }
@@ -91,9 +91,10 @@ function tone(ok=true,force=false){
  }catch{}
 }
 const today=()=>state.days[day()]??={n:0,ok:0,sec:0,read:0}
-const selected=(scope=state.scope)=>Packs.find(scope)?.ids.map(get)??(scope==='core'?BANK.filter(q=>q.core).sort((a,b)=>a.core-b.core):scope==='added'?state.custom:scope==='old'?BANK.filter(q=>q.id[0]==='q'):[...by.values()]).filter(q=>!q.flag)
+const originalBank=BANK.filter(q=>!q.flag),eighthBank=originalBank.filter(q=>q.id.startsWith('q'))
+const selected=(scope=state.scope)=>Packs.find(scope)?.ids.map(get)??(scope==='classic'?originalBank.slice():scope==='old'?eighthBank.slice():scope==='core'?originalBank.filter(q=>q.core).sort((a,b)=>a.core-b.core):scope==='added'?state.custom.filter(q=>!q.flag):[...by.values()].filter(q=>!q.flag))
 const lib=(v)=>v==='fav'?state.fav.map(get).filter(q=>q&&!q.flag):v==='wrong'?Object.keys(state.wrong).map(get).filter(q=>q&&!q.flag):v==='due'?Object.keys(state.due).filter(id=>state.due[id].day<=day()).map(get).filter(q=>q&&!q.flag):selected(v)
-const titles={core:'临五定向百题',all:'全部题库',old:'第八轮题库',added:'新增题库',wrong:'错题本',fav:'收藏夹',due:'今日复习',bank:'章节题库',history:'学习记录'}
+const titles={core:'临五定向百题',classic:'原综合题库',all:'全部题库',old:'第八轮题库',added:'新增题库',wrong:'错题本',fav:'收藏夹',due:'今日复习',bank:'章节题库',history:'学习记录'}
 const flagged=BANK.filter(q=>q.flag),activeCount=()=>by.size-flagged.length
 Packs.init()
 function pending(){
@@ -126,7 +127,8 @@ function go(v){
  if(v==='home')home();else if(v==='knowledge')Knowledge.list();else if(v==='atlas')atlas();else if(v==='history')historyView();else if(v==='session')renderSession();else if(v==='report')report();else library()
 }
 function scopeChoice(){
- return '<div class="pills">'+['core','all'].map(k=>btn('scope',k==='core'?'定向百题':'全库 '+activeCount(),state.scope===k?'active':'',k)).join('')+'</div>'
+ const choices=[['core','定向百题'],['classic','原综合库 '+originalBank.length],['old','第八轮 '+eighthBank.length],['all','全库 '+activeCount()]]
+ return '<div class="pills scopeChoice" role="group" aria-label="切换题库">'+choices.map(([k,label])=>btn('scope',label,state.scope===k?'active':'',k,'aria-pressed="'+(state.scope===k)+'"')).join('')+'</div>'
 }
 function home(){
  let d=today(),pool=selected(),n=pool.filter(q=>state.h[q.id]?.n).length,cnt=counts(pool),s=state.session,remain=s?solved(s):n,max=s?s.ids.length:pool.length
@@ -151,7 +153,8 @@ function weak(){
 }
 function library(){
  const pool=view==='bank'?selected():lib(view),local=view!=='bank'
- mount('<div class="fade"><div class="subhead"><h1>'+titles[view]+'</h1>'+pill(pool.length+' 题')+(local?'':'<div class="right wrap">'+btn('pending','待核对 '+flagged.length,'small ghost')+scopeChoice()+'</div>')+'</div>'+(local?'':Packs.strip())+
+ const original=!local&&['classic','old'].includes(state.scope)
+ mount('<div class="fade"><div class="subhead"><h1>'+(original?titles[state.scope]:titles[view])+'</h1>'+pill(pool.length+' 题')+(local?'':'<div class="right wrap">'+btn('pending','待核对 '+flagged.length,'small ghost')+(original?btn('packs','我的题库','small'):'')+scopeChoice()+'</div>')+'</div>'+(local||original?'':Packs.strip())+
  '<section class="panel"><div class="between wrap"><input type="search" id="search" placeholder="搜索题干、答案、考点或题号" aria-label="搜索题目"><div class="pills"><select id="ch" aria-label="选择章节"><option value="-1">全部章节</option>'+CHAPTERS.map((s,i)=>'<option value="'+i+'">'+s+'</option>').join('')+'</select><select id="typeFilter" aria-label="选择题型"><option value="all">全部题型</option><option value="s">单选</option><option value="m">多选</option><option value="new">未答题</option></select></div></div><div class="between wrap" style="margin-top:16px"><span id="found" class="dim"></span><div class="pills">'+btn('fromList','背题模式','','study')+btn('fromList',local?'重做筛选题':'练习筛选题','primary','quick')+'</div></div></section>'+(view==='wrong'?'<p class="dim" style="margin-top:14px">不同轮次连续答对两次将自动移出。手动移除会保留历史记录。</p>':'')+'<div id="results"></div></div>')
  $('#search').value=search;$('#ch').value=chFilter;$('#typeFilter').value=filter
  $('#search').oninput=$('#ch').onchange=$('#typeFilter').onchange=()=>{page=0;search=$('#search').value;chFilter=+$('#ch').value;filter=$('#typeFilter').value;results()}
@@ -176,7 +179,7 @@ function closeModal(){if(dialog==='specimen')Lab.stop();dialog='';$('#veil').hid
 function confirmDo(title,txt,label,fn){
  modal('confirm',title,'<p>'+E(txt)+'</p><div class="actions">'+btn('close','取消')+btn('yes',label,'primary')+'</div>');modalAfter=fn
 }
-const sourceOptions=()=>['core','all','old',...state.packs.map(p=>p.id),...(state.custom.length?['added']:[]),'fav','wrong','due'].map(k=>'<option value="'+k+'">'+E(Packs.title(k))+' · '+lib(k).length+' 题</option>').join('')
+const sourceOptions=()=>['core','classic','old','all',...state.packs.map(p=>p.id),...(state.custom.length?['added']:[]),'fav','wrong','due'].map(k=>'<option value="'+k+'">'+E(Packs.title(k))+' · '+lib(k).length+' 题</option>').join('')
 function configure(mode,c=-1,scope=state.scope){
  setup={mode}
  modal('setup',modes[mode],'<div class="between"><b>练习范围</b><select id="src" aria-label="练习范围">'+sourceOptions()+'</select></div><div class="between" style="margin-top:15px"><b>选择章节</b>'+btn('selectCh','全选 / 清空','small ghost')+'</div><div class="checks" id="checks"></div><div class="between wrap"><b>题目类型</b><select id="types" aria-label="题目类型"><option value="all">单选＋多选</option><option value="s">仅单选</option><option value="m">仅多选</option></select></div><p id="avail" class="dim"></p>'+
@@ -508,7 +511,7 @@ function handle(a,x,b){
  case 'selectCh':{let boxes=$$('#checks input'),on=boxes.some(b=>!b.checked);boxes.forEach(b=>b.checked=on);setupCount();break}
  case 'begin':begin();break
  case 'resume':if(state.session){session=state.session;go('session')}break
- case 'fromList':start(x,filtered(),titles[view],{flip:state.pref.flip});break
+ case 'fromList':start(x,filtered(),view==='bank'?Packs.title(state.scope):titles[view],{flip:state.pref.flip});break
  case 'one':case 'readOne':start(a==='one'?'quick':'study',[get(x)],titles[view],{flip:false});break
  case 'page':page+=+x;results();scrollTo(0,0);break
  case 'pick':select(+x);break
@@ -572,9 +575,14 @@ window.addEventListener('pagehide',persist)
 document.addEventListener('visibilitychange',()=>{if(document.hidden)persist();else showExamTime()})
 const packLink=location.hash.startsWith('#bundle=')?location.hash.slice(8):''
 if(packLink&&location.protocol==='https:')history.replaceState(null,'',location.pathname)
-const openImporter=new URLSearchParams(location.search).get('import')==='1'
-if(!packLink&&!openImporter&&state.pref.intro&&!state.pref.low&&!location.search.includes('skipIntro'))introPlay()
-go('home');persist();tick();setInterval(tick,1000)
+const query=new URLSearchParams(location.search),openImporter=query.get('import')==='1'
+const directScope=!packLink&&!openImporter&&['classic','old'].includes(query.get('scope'))?query.get('scope'):null
+const openBank=directScope&&state.session?.mode!=='exam'
+if(openBank)state.scope=directScope
+if(!packLink&&!openImporter&&!directScope&&state.pref.intro&&!state.pref.low&&!location.search.includes('skipIntro'))introPlay()
+go(openBank?'bank':'home');persist();tick();setInterval(tick,1000)
+if(directScope&&!openBank)toast('当前模拟考试尚未交卷，交卷后可切换题库')
+if(openBank&&location.protocol==='https:')history.replaceState(null,'',location.pathname)
 if(packLink)Packs.fromCode(packLink)
 else if(openImporter){
  Packs.action('packs')

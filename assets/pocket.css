@@ -120,3 +120,11 @@ body.low .kReading,body.low .paper.fade>h2{animation:none!important}
  .mReading .paper .controls button.mInstant{color:#e4c990;background:#282722;border-color:#554933}
  .mReading .paper .controls button[data-a=primary]:not(:disabled){color:#19170f}
 }
+.scopeChoice button{white-space:nowrap;min-height:36px}
+.scopeChoice button[aria-pressed=true]{color:#ffdfaa;border-color:#c3aa79;background:#debb7b1a}
+@media(max-width:720px){
+ .sectionTitle:has(>.scopeChoice){flex-wrap:wrap}
+ .subhead .right:has(>.scopeChoice){width:100%;display:flex;flex-wrap:wrap;gap:8px}
+ .pills.scopeChoice{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));width:100%;gap:6px}
+ .pills.scopeChoice button{min-height:39px;font-size:14px;padding:6px 4px}
+}
