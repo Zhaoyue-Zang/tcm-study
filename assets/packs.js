@@ -11,7 +11,8 @@ const Packs=(()=>{
  }
  function keyLabel(q){
   const p=find(state.scope),i=p?.ids.indexOf(q.id)??-1
-  return i>=0?'原题 '+pad(p.nums[i]):q.id
+  const n=i>=0?p.nums[i]:0
+  return i>=0?'原题 '+(n>100000&&p.grouped?Math.floor((n-100000)/100)+'.'+(n%100):pad(n)):q.id
  }
  function list(obj){
   const rows=Array.isArray(obj)?obj:obj?.questions
@@ -59,19 +60,104 @@ const Packs=(()=>{
   state=future
   plan.add.forEach(q=>by.set(q.id,q))
  }
+ // A bundle contains each question once. Group membership is keyed by its original item number.
+ function bundle(obj){
+  if(obj?.format!=='tcm-bundle-v1'||!Array.isArray(obj.groups)||!obj.groups.length||obj.groups.length>120)throw Error('分组题库格式不正确')
+  const rows=list(obj),main=build(rows,clean(obj.title),0)
+  if(main.errors.length||main.skipped||!main.pack.ids.length)throw Error('合并题库中存在待核对题，请先检查来源文件')
+  const index=new Map(rows.map((q,i)=>[q.no,main.pack.ids[i]]))
+  const groups=[],seen=new Set()
+  for(const entry of obj.groups){
+   const ids=[],nums=[],localIds=new Set(),numbers=new Set(),title=clean(entry.title)
+   if(!title||title.length>48||!Array.isArray(entry.items)||!entry.items.length)throw Error('分组名称或题号缺失')
+   for(const pair of entry.items){
+    if(!Array.isArray(pair)||pair.length!==2)throw Error('分组题号格式不正确')
+    const [no,k]=pair,qid=index.get(k)
+    if(!qid||!Number.isSafeInteger(no)||no<=0||numbers.has(no))throw Error('分组题目缺失或题号冲突')
+    numbers.add(no);seen.add(k)
+    if(!localIds.has(qid)){localIds.add(qid);ids.push(qid);nums.push(no)}
+   }
+   const id='pkg_'+hash(JSON.stringify([ids,nums]))
+   if(!find(id)&&!groups.some(p=>p.id===id)&&id!==main.pack.id)groups.push({title,id,nums,ids})
+  }
+  if(seen.size!==rows.length)throw Error('分组题目范围不完整')
+  if(obj.reviewOnly!==undefined){
+   if(!Array.isArray(obj.reviewOnly)||obj.reviewOnly.length>200||!obj.reviewOnly.every(q=>q&&['num','s','key','note'].every(k=>typeof q[k]==='string'&&q[k].length<2000)&&Array.isArray(q.o)&&q.o.length>=4&&q.o.length<=6&&q.o.every(v=>typeof v==='string'&&v.length<1800)))throw Error('待复核题目格式错误')
+   main.pack.reviewOnly=obj.reviewOnly.map(({num,s,key,note,o})=>({num,s,key,note,o}))
+  }
+  if(!main.existing)groups.push(main.pack)
+  return {main,groups}
+ }
+ function acceptBundle(obj,selectIt){
+  if(storeProtected)throw Error('请先恢复受保护的学习存档')
+  const {main,groups}=bundle(obj)
+  const supplement=main.existing&&!main.existing.reviewOnly?.length&&main.pack.reviewOnly?.length
+  if(!groups.length&&!main.add.length&&!selectIt&&!supplement)return
+  const packs=state.packs.slice()
+  if(supplement)packs[packs.indexOf(main.existing)]={...main.existing,reviewOnly:main.pack.reviewOnly,grouped:true}
+  let scope=state.scope
+  for(const g of groups){
+   // Extend only a previously bundled group whose original questions are all present.
+   const mapped=new Map(g.nums.map((n,i)=>[n,g.ids[i]]))
+   const pos=packs.findIndex(p=>p.grouped===true&&p.title===g.title&&p.ids.length<g.ids.length&&p.ids.every((id,i)=>mapped.get(p.nums[i])===id))
+   const next={...g,grouped:true}
+   if(pos<0)packs.push(next)
+   else{
+    if(scope===packs[pos].id)scope=g.id
+    packs[pos]=next
+   }
+  }
+  const future={...state,scope:selectIt?main.pack.id:scope,custom:[...state.custom,...main.add],packs}
+  checkSaved(future.packs,new Map([...by,...main.add.map(q=>[q.id,q])]))
+  try{localStorage.setItem(key,JSON.stringify(future))}catch{throw Error('浏览器空间不足，未改动原有记录。请先备份进度。')}
+  state=future
+  main.add.forEach(q=>by.set(q.id,q))
+ }
+ function showBundle(obj){
+  if(state.session?.mode==='exam')throw Error('请先完成模拟考试')
+  const {main}=bundle(obj),n=main.pack.ids.length
+  const many=obj.groups.length>1, pend=main.pack.reviewOnly?.length||0
+  const mark=x=>x>100000?Math.floor((x-100000)/100):Number(String(x).split('.')[0])
+  const original=new Set([...main.pack.nums.map(mark),...(main.pack.reviewOnly||[]).map(q=>mark(q.num))]).size
+  const singles=main.rows.filter(q=>q.answer.length===1).length
+  modal('bundle',main.existing?'已在我的题库中':'导入个人题包','<h3>'+E(main.pack.title)+'</h3><p>'+(many?'':original+' 个原题号　·　')+n+' 道可练'+(pend?'　·　'+pend+' 道待复核':'')+'</p><p class="gold">单选 '+singles+'　多选 '+(n-singles)+'</p><p class="dim">新增 '+main.add.length+' 道，复用 '+(n-main.add.length)+' 道。原有练习记录会保留。</p>'+(many?'<div class="packPages">'+obj.groups.map(p=>'<div class="between"><span>'+E(p.title)+'</span><b>'+p.items.length+' 题</b></div>').join('')+'</div>':'')+'<p class="dim">共用选项题按小题练习，保留原题号。'+(pend?'存疑题只供核对，不计入得分。':'')+'题包和进度保存在当前浏览器。</p><p class="packErr" id="bundleErr"></p><div class="actions">'+btn('close','取消')+'<button class="primary" id="addBundle">'+(main.existing?'打开题库':'确认导入')+'</button></div>')
+  $('#addBundle').onclick=()=>{
+   try{acceptBundle(obj,true);go('bank');toast('已切换到 '+main.pack.title)}catch(e){$('#bundleErr').textContent=e.message}
+  }
+ }
+ async function fromCode(code){
+  const showError=msg=>modal('bundleError','题库还未载入','<p>'+E(msg)+'</p><p class="dim">原有学习记录没有改变。可联网后重新打开完整链接，或通过「我的题库」导入本地 JSON 文件。</p><div class="actions">'+btn('close','返回首页','primary')+'</div>')
+  if(state.session?.mode==='exam')return showError('请完成当前模拟考试后再打开链接。')
+  modal('bundleLoading','读取个人题包','<p class="dim">正在获取加密文件并在本机解密…</p>')
+  try{
+   if(!/^[a-f0-9]{24}\.[A-Za-z0-9_-]{43}$/.test(code))throw Error('题包链接不完整')
+   const [id,secret]=code.split('.')
+   const file=await fetch('./packs/'+id+'.bin',{credentials:'omit',referrerPolicy:'no-referrer',redirect:'error'})
+   if(!file.ok)throw Error('暂时无法下载题包')
+   const bytes=new Uint8Array(await file.arrayBuffer())
+   if(bytes.length<30||bytes.length>20e6)throw Error('文件大小异常')
+   const keyBytes=Uint8Array.from(atob(secret.replace(/-/g,'+').replace(/_/g,'/')+'='),c=>c.charCodeAt(0))
+   const keyObj=await crypto.subtle.importKey('raw',keyBytes,{name:'AES-GCM'},false,['decrypt'])
+   const plain=await crypto.subtle.decrypt({name:'AES-GCM',iv:bytes.slice(0,12)},keyObj,bytes.slice(12))
+   const obj=JSON.parse(new TextDecoder().decode(plain))
+   if(dialog==='bundleLoading')showBundle(obj)
+  }catch(e){if(dialog==='bundleLoading')showError('未能打开题包。请检查网络和链接是否完整。')}
+ }
  function init(){
   const local=window.LOCAL_TCM
-  if(!local||storeProtected)return
+  if(storeProtected)return
+  if(!local&&!window.LOCAL_TCM_BUNDLE)return
   try{
-   const plan=build(list(local),local.title,0)
-   if(!plan.existing)install(plan,false)
+   if(local){const plan=build(list(local),local.title,0)
+    if(!plan.existing)install(plan,false)}
+   if(window.LOCAL_TCM_BUNDLE)acceptBundle(window.LOCAL_TCM_BUNDLE,false)
   }catch(e){toast(e.message)}
  }
  function strip(){
   const p=find(state.scope)||state.packs.at(-1),qs=p?p.ids.map(get):[]
   const n=qs.filter(q=>state.h[q.id]?.n).length
   return '<div class="packStrip">'+I('book')+'<div><b>'+E(p?p.title:'我的题库')+'</b><small>'+(p?'已练 '+n+' / '+qs.length+'　·　单选 '+counts(qs)[0]+'　多选 '+counts(qs)[1]:'导入自有题目，保存在当前浏览器')+'</small></div><div class="packActions">'+
-   (p?btn('packQuick','练习','small primary',p.id):'')+btn('packs',p?'管理 / 导入':'导入题库','small')+'</div></div>'
+   (p?.reviewOnly?.length?btn('packDoubts','待复核 '+p.reviewOnly.length,'small',p.id):'')+(p?btn('packQuick','练习','small primary',p.id):'')+btn('packs',p?'管理 / 导入':'导入题库','small')+'</div></div>'
  }
  function hub(){
   modal('packs','我的题库','<p class="dim">可导入个人整理或已获许可的 JSON 题库。文件在本机解析，不上传。换设备前请导出备份。</p><div class="actions">'+btn('newQuestions',I('plus')+' 导入题库','primary')+btn('packExample','下载示例')+'</div>'+
@@ -86,13 +172,15 @@ const Packs=(()=>{
   a.download=name.replace(/[\\/:*?"<>|]/g,'-')+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),4000)
  }
  function output(p){
-  download(p.title,{title:p.title,questions:p.ids.map((id,i)=>{
+  const bundleFields=p.grouped?{format:'tcm-bundle-v1',groups:[{title:p.title,items:p.nums.map(n=>[n,n])}],reviewOnly:p.reviewOnly||[]}:{}
+  download(p.title,{...bundleFields,title:p.title,questions:p.ids.map((id,i)=>{
    const q=get(id)
    return {no:p.nums[i],s:q.s,o:q.o,a:q.a,c:q.c,why:q.why,ref:q.ref,point:q.point,tip:q.tip}
   })})
  }
  const example={title:'个人练习示例',questions:[{no:1,stem:'请选择偶数',opts:['1','2','3','4','5','6'],a:'BDF',why:'偶数可以被 2 整除。'}]}
  function preview(obj,fileName){
+  if(obj?.format==='tcm-bundle-v1')return showBundle(obj)
   const rows=list(obj),title=clean(obj.title||fileName.replace(/\.json$/i,'')).slice(0,48)
   const allHaveChapter=rows.every(r=>Number.isInteger(r.chapter))
   modal('packPreview','校对并导入','<div class="packForm"><label>题库名<input id="packName" maxlength="48" value="'+E(title)+'"></label><label>归入章节<select id="packCh">'+(allHaveChapter?'<option value="-1">沿用文件里的章节</option>':'<option value="-2">请选择章节</option>')+CHAPTERS.map((c,i)=>'<option value="'+i+'">'+E(c)+'</option>').join('')+'</select></label></div>'+
@@ -142,9 +230,12 @@ const Packs=(()=>{
   if(a==='packExample')return download('题库示例',example)
   const p=find(x)
   if(!p)return
+  if(a==='packDoubts'&&p.reviewOnly?.length){
+   return modal('packDoubts','待复核 · '+p.reviewOnly.length+' 题','<p class="dim">保留来源题序与标答，仅供对照，不参与抽题和评分。</p>'+p.reviewOnly.map(q=>'<div class="line"></div><small class="gold">原题 '+E(q.num)+'</small><h3>'+E(q.s)+'</h3><p>'+q.o.map((t,i)=>abc[i]+'　'+E(t)).join('<br>')+'</p><p class="gold">原标答　'+E(q.key)+'</p><p>'+E(q.note)+'</p>').join('')+'<div class="actions">'+btn('close','返回')+'</div>')
+  }
   if(a==='packOut')return output(p)
   state.scope=p.id;persist();go('bank')
   if(a!=='packView')configure(({packStudy:'study',packQuick:'quick',packExam:'exam'})[a],-1,p.id)
  }
- return {find,title,checkSaved,keyLabel,init,strip,action,preview}
+ return {find,title,checkSaved,keyLabel,init,strip,action,preview,fromCode}
 })()

@@ -570,10 +570,13 @@ document.addEventListener('keydown',e=>{
 window.addEventListener('resize',positionClock)
 window.addEventListener('pagehide',persist)
 document.addEventListener('visibilitychange',()=>{if(document.hidden)persist();else showExamTime()})
+const packLink=location.hash.startsWith('#bundle=')?location.hash.slice(8):''
+if(packLink&&location.protocol==='https:')history.replaceState(null,'',location.pathname)
 const openImporter=new URLSearchParams(location.search).get('import')==='1'
-if(!openImporter&&state.pref.intro&&!state.pref.low&&!location.search.includes('skipIntro'))introPlay()
+if(!packLink&&!openImporter&&state.pref.intro&&!state.pref.low&&!location.search.includes('skipIntro'))introPlay()
 go('home');persist();tick();setInterval(tick,1000)
-if(openImporter){
+if(packLink)Packs.fromCode(packLink)
+else if(openImporter){
  Packs.action('packs')
  if(location.protocol==='https:')history.replaceState(null,'',location.pathname)
 }
