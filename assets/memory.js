@@ -186,7 +186,8 @@ window.memoryArt=q=>{
    let art=q.c===7?methodArt(q):q.c===10?channelArt(q):clinicalArt(q)
    if(art)return art
   }
-  return wrap(q,'自主复习',q.tip||q.point,txt(300,61,q.point||'知识联想',30,white)+arr(q.a.length,i=>txt(300,221+(i-(q.a.length-1)/2)*62,q.o[q.a[i]],40,gold)))
+  const step=Math.min(62,250/Math.max(1,q.a.length-1))
+  return wrap(q,'自主复习',q.tip||q.point,txt(300,49,q.point||'知识联想',28,white)+arr(q.a.length,i=>txt(300,230+(i-(q.a.length-1)/2)*step,q.o[q.a[i]],q.a.length>4?33:40,gold)))
  }
  if(q.kind==='elements'||n===263)return elementsArt(q,n,h)
  if(q.c===0||n===36)return book(q,n,h)

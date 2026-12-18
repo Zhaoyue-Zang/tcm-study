@@ -75,7 +75,7 @@ const Pocket=(()=>{
   if(k==='phTen'){
    if(state.session?.mode==='exam')return toast('请先完成模拟考试')
    const pool=shuffle(selected()),fresh=pool.filter(q=>!state.h[q.id]?.n)
-   return start('quick',fresh.concat(pool.filter(q=>state.h[q.id]?.n)).slice(0,10),'随练 10 题 · '+titles[state.scope])
+   return start('quick',fresh.concat(pool.filter(q=>state.h[q.id]?.n)).slice(0,10),'随练 · '+Packs.title(state.scope))
   }
   if(k==='phStage')$('.stage')?.scrollIntoView({behavior:state.pref.low?'instant':'smooth',block:'center'})
  }

@@ -1,5 +1,31 @@
 :root{--surface:#101b24;--line:#253440;--muted:#91a5b4;--gold:#e5c692;--bright:#f8e6bf;--pure:#eef3f6;--mint:#89d2bc;--red:#f5998f;--serif:'Songti SC','STSong','SimSun','NSimSun',serif;--text:18px;color-scheme:dark;font:15px/1.6 "Segoe UI","Microsoft YaHei UI",sans-serif;background:#080f16;color:var(--pure)}
 *{box-sizing:border-box}body{margin:0;min-height:100vh;background:radial-gradient(ellipse at 75% -18%,#20313f66,transparent 58%),#080f16}
+.packStrip{display:flex;align-items:center;gap:14px;min-width:0;margin:16px 0;padding:16px 21px;border-radius:17px;border:1px solid #335054;background:linear-gradient(104deg,#132f34,#111e2a 66%,#162633)}
+.packStrip>.i{color:var(--mint);width:25px;height:25px;flex-shrink:0}
+.packStrip b,.packStrip small{display:block;overflow-wrap:anywhere}
+.packStrip b{color:#e1faf3;letter-spacing:.04em}
+.packStrip small{margin-top:3px;color:#a8c5c6}
+.packActions{display:flex;align-items:center;gap:9px;margin-left:auto}
+.packForm{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.packForm label,#packList label{min-width:0;display:block;margin:10px 0;color:var(--muted)}
+.packForm input,.packForm select,#packList input:not([type=checkbox]),#packList textarea{display:block;width:100%;margin-top:5px;border:1px solid #385161;padding:9px 12px;border-radius:9px;background:#0b1520;color:var(--pure)}
+.packPages{max-height:min(41vh,440px);overflow:auto;border-block:1px solid var(--line);margin:14px 0;overscroll-behavior:contain}
+#packList details{padding:10px 5px;border-bottom:1px solid var(--line)}
+#packList summary{cursor:pointer;overflow-wrap:anywhere}
+#packList .bad summary,.packErr{color:var(--red)}
+#packSummary{overflow-wrap:anywhere}
+#modal .packForm label{display:grid;grid-template-columns:4em minmax(0,1fr);align-items:center;margin:6px 0}
+#modal .packForm input,#modal .packForm select{margin-top:0;min-width:0}
+#modal #packList label{display:block}
+#modal #packList label:has(input[type=checkbox]){display:flex}
+#modal:has(#packSummary) .actions{position:sticky;bottom:0;background:#0f1b26;box-shadow:0 12px 0 12px #0f1b26;margin-top:12px;padding:5px 0}
+@media(max-width:600px){
+ #modal .packPages{max-height:clamp(130px,calc(85dvh - 365px),39dvh);margin:9px 0}
+ #modal:has(#packSummary) .between.title{margin-bottom:11px}
+ #modal:has(#packSummary) p.dim{font-size:13px;line-height:1.55}
+ #modal:has(#packSummary) .actions button{flex:1}
+}
+@media(max-width:600px){.packStrip{padding:13px 12px;gap:8px;flex-wrap:wrap}.packStrip>.i{display:none}.packStrip b{font-size:15px}.packStrip small{font-size:11px}.packStrip .packActions{gap:6px}.packStrip .packActions button{font-size:13px;min-height:40px;padding:8px 11px}.packForm{display:block}.packForm input,.packForm select,#packList input,#packList textarea{font-size:16px}}
 button,input,select,textarea{font:inherit;color:inherit}button,a,input,select{touch-action:manipulation}
 button,a{cursor:pointer;-webkit-tap-highlight-color:transparent;transition:background .19s,border-color .2s,transform .2s,color .2s;text-decoration:none}
 button,input,select{border:1px solid var(--line);border-radius:11px;background:#14202b;padding:10px 16px}
